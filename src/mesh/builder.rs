@@ -1,10 +1,7 @@
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use crate::{
-    block::{self, BlockType},
-    mesh::{Data, LocatedChunk, textures::get_texture_indices},
-    renderer::{CompactVertex, Vertex},
-    world::{CHUNK_DEPTH_I32, CHUNK_HEIGHT_I32, CHUNK_WIDTH_I32, block_index},
+    block::{self, BlockType}, mesh::{Data, LocatedChunk, MeshPass, textures::get_texture_indices}, renderer::{CompactVertex, Vertex}, world::{CHUNK_DEPTH_I32, CHUNK_HEIGHT_I32, CHUNK_WIDTH_I32, block_index},
 };
 
 const CLOSE_CORNER: f32 = 0.5 + 0.5 * FRAC_1_SQRT_2;
@@ -132,37 +129,6 @@ const LIQUID_SIDE_FACES: [LiquidSideFace; 4] = [
         p1: (0.0, 1.0),
     },
 ];
-
-#[derive(Clone)]
-pub struct MeshPass<V> {
-    pub vertices: Vec<V>,
-    pub indices: Vec<u32>,
-}
-
-impl<V> MeshPass<V> {
-    fn with_capacity(vertex_cap: usize, index_cap: usize) -> Self {
-        Self {
-            vertices: Vec::with_capacity(vertex_cap),
-            indices: Vec::with_capacity(index_cap),
-        }
-    }
-
-    #[inline]
-    fn extend_indices(&mut self, base_indices: &[u32]) {
-        let base_len = u32::try_from(self.vertices.len()).expect("Vertex count exceeded u32 limit");
-        self.indices
-            .extend(base_indices.iter().map(|i| *i + base_len));
-    }
-
-    #[inline]
-    fn push_geometry(&mut self, base_indices: &[u32], verts: &[V])
-    where
-        V: Copy,
-    {
-        self.extend_indices(base_indices);
-        self.vertices.extend_from_slice(verts);
-    }
-}
 
 // --- Main Builder Struct ---
 pub struct ChunkMeshBuilder<'a> {
