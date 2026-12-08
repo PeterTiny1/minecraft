@@ -133,18 +133,46 @@ const LIQUID_SIDE_FACES: [LiquidSideFace; 4] = [
     },
 ];
 
+#[derive(Clone)]
+pub struct MeshPass<V> {
+    pub vertices: Vec<V>,
+    pub indices: Vec<u32>,
+}
+
+impl<V> MeshPass<V> {
+    fn with_capacity(vertex_cap: usize, index_cap: usize) -> Self {
+        Self {
+            vertices: Vec::with_capacity(vertex_cap),
+            indices: Vec::with_capacity(index_cap),
+        }
+    }
+
+    #[inline]
+    fn extend_indices(&mut self, base_indices: &[u32]) {
+        let base_len = u32::try_from(self.vertices.len()).expect("Vertex count exceeded u32 limit");
+        self.indices
+            .extend(base_indices.iter().map(|i| *i + base_len));
+    }
+
+    #[inline]
+    fn push_geometry(&mut self, base_indices: &[u32], verts: &[V])
+    where
+        V: Copy,
+    {
+        self.extend_indices(base_indices);
+        self.vertices.extend_from_slice(verts);
+    }
+}
+
 // --- Main Builder Struct ---
 pub struct ChunkMeshBuilder<'a> {
     center: &'a LocatedChunk,
     neighbor_grid: [[Option<&'a LocatedChunk>; 3]; 3],
     local_pos: (i32, i32, i32),
     global_pos: (i32, i32, i32),
-    opaque_vertices: Vec<CompactVertex>,
-    opaque_indices: Vec<u32>,
-    cutout_nocull_vertices: Vec<Vertex>,
-    cutout_nocull_indices: Vec<u32>,
-    translucent_vertices: Vec<Vertex>,
-    translucent_indices: Vec<u32>,
+    opaque: MeshPass<CompactVertex>,
+    cutout_nocull: MeshPass<Vertex>,
+    translucent: MeshPass<Vertex>,
 }
 
 impl<'a> ChunkMeshBuilder<'a> {
@@ -152,12 +180,9 @@ impl<'a> ChunkMeshBuilder<'a> {
         let mut builder = Self::new(center, neighbors);
         builder.generate_mesh();
         Data {
-            opaque_vertices: builder.opaque_vertices,
-            opaque_indices: builder.opaque_indices,
-            cutout_nocull_vertices: builder.cutout_nocull_vertices,
-            cutout_nocull_indices: builder.cutout_nocull_indices,
-            translucent_vertices: builder.translucent_vertices,
-            translucent_indices: builder.translucent_indices,
+            opaque_pass: builder.opaque,
+            cutout_nocull_pass: builder.cutout_nocull,
+            translucent_pass: builder.translucent,
         }
     }
 
@@ -178,12 +203,9 @@ impl<'a> ChunkMeshBuilder<'a> {
             neighbor_grid,
             local_pos: (0, 0, 0),
             global_pos: (0, 0, 0),
-            opaque_vertices: Vec::with_capacity(8000),
-            opaque_indices: Vec::with_capacity(12000),
-            cutout_nocull_vertices: Vec::with_capacity(2000),
-            cutout_nocull_indices: Vec::with_capacity(3000),
-            translucent_vertices: Vec::with_capacity(2000),
-            translucent_indices: Vec::with_capacity(3000),
+            opaque: MeshPass::with_capacity(8000, 12000),
+            cutout_nocull: MeshPass::with_capacity(2000, 3000),
+            translucent: MeshPass::with_capacity(2000, 3000),
         }
     }
 
@@ -223,28 +245,6 @@ impl<'a> ChunkMeshBuilder<'a> {
             self.local_pos.1 as f32,
             self.local_pos.2 as f32,
         ]
-    }
-
-    #[inline]
-    fn extend_opaque_indices(&mut self, base_indices: &[u32]) {
-        let base_len =
-            u32::try_from(self.opaque_vertices.len()).expect("Vertex count exceeded u32 limit");
-        self.opaque_indices
-            .extend(base_indices.iter().map(|i| *i + base_len));
-    }
-
-    fn extend_translucent_indices(&mut self, base_indices: &[u32]) {
-        let base_len = u32::try_from(self.translucent_vertices.len())
-            .expect("Vertex count exceeded u32 limit");
-        self.translucent_indices
-            .extend(base_indices.iter().map(|i| *i + base_len));
-    }
-
-    fn extend_cutout_nocull_indices(&mut self, base_indices: &[u32]) {
-        let base_len = u32::try_from(self.cutout_nocull_vertices.len())
-            .expect("Vertex count exceeded u32 limit");
-        self.cutout_nocull_indices
-            .extend(base_indices.iter().map(|i| *i + base_len));
     }
 
     #[inline]
@@ -307,7 +307,6 @@ impl<'a> ChunkMeshBuilder<'a> {
     }
 
     fn generate_solid(&mut self, tex_indices: [u8; 6]) {
-        // Local block coordinates (0..31, 0..255, 0..31)
         let (x, y, z) = (
             self.local_pos.0 as u32,
             self.local_pos.1 as u32,
@@ -321,19 +320,16 @@ impl<'a> ChunkMeshBuilder<'a> {
             }
 
             let tex_index = tex_indices[face.tex_idx];
-            self.extend_opaque_indices(&QUAD_INDICES);
+            self.opaque.extend_indices(&QUAD_INDICES);
 
-            // Push 4 vertices per face quad (corner_idx 0..3)
             for (corner_idx, (s1, s2, c)) in face.ao_offsets.iter().enumerate() {
-                // Calculate discrete AO level (0..3) instead of float multiplication
                 let ao_level = self.calculate_ao_level(
                     self.is_neighbor_solid(s1.0, s1.1, s1.2),
                     self.is_neighbor_solid(s2.0, s2.1, s2.2),
                     self.is_neighbor_solid(c.0, c.1, c.2),
                 );
 
-                // Construct compact 32-bit integer vertex
-                self.opaque_vertices.push(CompactVertex::new(
+                self.opaque.vertices.push(CompactVertex::new(
                     x,
                     y,
                     z,
@@ -349,67 +345,70 @@ impl<'a> ChunkMeshBuilder<'a> {
     #[inline]
     fn generate_grass(&mut self, tex_index: u8) {
         let [x, y, z] = self.local_f32();
-        self.extend_cutout_nocull_indices(&GRASS_INDICES);
 
-        self.cutout_nocull_vertices.extend_from_slice(&[
-            Vertex {
-                position: [x + CLOSE_CORNER, y + 1.0, z + FAR_CORNER],
-                data: [0, 0, tex_index, 255],
-            },
-            Vertex {
-                position: [x + CLOSE_CORNER, y, z + FAR_CORNER],
-                data: [0, 16, tex_index, 255],
-            },
-            Vertex {
-                position: [x + FAR_CORNER, y, z + CLOSE_CORNER],
-                data: [16, 16, tex_index, 255],
-            },
-            Vertex {
-                position: [x + FAR_CORNER, y + 1.0, z + CLOSE_CORNER],
-                data: [16, 0, tex_index, 255],
-            },
-            Vertex {
-                position: [x + CLOSE_CORNER, y + 1.0, z + CLOSE_CORNER],
-                data: [0, 0, tex_index, 255],
-            },
-            Vertex {
-                position: [x + CLOSE_CORNER, y, z + CLOSE_CORNER],
-                data: [0, 16, tex_index, 255],
-            },
-            Vertex {
-                position: [x + FAR_CORNER, y, z + FAR_CORNER],
-                data: [16, 16, tex_index, 255],
-            },
-            Vertex {
-                position: [x + FAR_CORNER, y + 1.0, z + FAR_CORNER],
-                data: [16, 0, tex_index, 255],
-            },
-        ]);
+        self.cutout_nocull.push_geometry(
+            &GRASS_INDICES,
+            &[
+                Vertex {
+                    position: [x + CLOSE_CORNER, y + 1.0, z + FAR_CORNER],
+                    data: [0, 0, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + CLOSE_CORNER, y, z + FAR_CORNER],
+                    data: [0, 16, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + FAR_CORNER, y, z + CLOSE_CORNER],
+                    data: [16, 16, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + FAR_CORNER, y + 1.0, z + CLOSE_CORNER],
+                    data: [16, 0, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + CLOSE_CORNER, y + 1.0, z + CLOSE_CORNER],
+                    data: [0, 0, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + CLOSE_CORNER, y, z + CLOSE_CORNER],
+                    data: [0, 16, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + FAR_CORNER, y, z + FAR_CORNER],
+                    data: [16, 16, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + FAR_CORNER, y + 1.0, z + FAR_CORNER],
+                    data: [16, 0, tex_index, 255],
+                },
+            ],
+        );
     }
 
     #[inline]
     fn generate_flower(&mut self, tex_index: u8) {
         let [x, y, z] = self.local_f32();
-        self.extend_cutout_nocull_indices(&QUAD_INDICES);
-
-        self.cutout_nocull_vertices.extend_from_slice(&[
-            Vertex {
-                position: [x + CLOSE_FLOWER_CORNER, y + 1.0, z + FAR_CORNER],
-                data: [0, 0, tex_index, 255],
-            },
-            Vertex {
-                position: [x + CLOSE_FLOWER_CORNER, y, z + FAR_CORNER],
-                data: [0, 7, tex_index, 255],
-            },
-            Vertex {
-                position: [x + FAR_CORNER, y, z + CLOSE_FLOWER_CORNER],
-                data: [6, 7, tex_index, 255],
-            },
-            Vertex {
-                position: [x + FAR_CORNER, y + 1.0, z + CLOSE_FLOWER_CORNER],
-                data: [6, 0, tex_index, 255],
-            },
-        ]);
+        self.cutout_nocull.push_geometry(
+            &QUAD_INDICES,
+            &[
+                Vertex {
+                    position: [x + CLOSE_FLOWER_CORNER, y + 1.0, z + FAR_CORNER],
+                    data: [0, 0, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + CLOSE_FLOWER_CORNER, y, z + FAR_CORNER],
+                    data: [0, 7, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + FAR_CORNER, y, z + CLOSE_FLOWER_CORNER],
+                    data: [6, 7, tex_index, 255],
+                },
+                Vertex {
+                    position: [x + FAR_CORNER, y + 1.0, z + CLOSE_FLOWER_CORNER],
+                    data: [6, 0, tex_index, 255],
+                },
+            ],
+        );
     }
 
     #[inline]
@@ -426,49 +425,53 @@ impl<'a> ChunkMeshBuilder<'a> {
         // Top face
         if !is_submerged {
             let tex = tex_indices[0];
-            self.extend_translucent_indices(&QUAD_INDICES);
-            self.translucent_vertices.extend_from_slice(&[
-                Vertex {
-                    position: [x, top_y, z],
-                    data: [0, 0, tex, 255],
-                },
-                Vertex {
-                    position: [x, top_y, 1.0 + z],
-                    data: [0, 16, tex, 255],
-                },
-                Vertex {
-                    position: [1.0 + x, top_y, 1.0 + z],
-                    data: [16, 16, tex, 255],
-                },
-                Vertex {
-                    position: [1.0 + x, top_y, z],
-                    data: [16, 0, tex, 255],
-                },
-            ]);
+            self.translucent.push_geometry(
+                &QUAD_INDICES,
+                &[
+                    Vertex {
+                        position: [x, top_y, z],
+                        data: [0, 0, tex, 255],
+                    },
+                    Vertex {
+                        position: [x, top_y, 1.0 + z],
+                        data: [0, 16, tex, 255],
+                    },
+                    Vertex {
+                        position: [1.0 + x, top_y, 1.0 + z],
+                        data: [16, 16, tex, 255],
+                    },
+                    Vertex {
+                        position: [1.0 + x, top_y, z],
+                        data: [16, 0, tex, 255],
+                    },
+                ],
+            );
         }
 
         // Bottom face
         if !self.is_neighbor_liquid(0, -1, 0) && self.should_draw_face(0, -1, 0) {
             let tex = tex_indices[5];
-            self.extend_translucent_indices(&QUAD_INDICES);
-            self.translucent_vertices.extend_from_slice(&[
-                Vertex {
-                    position: [x, y, z],
-                    data: [0, 0, tex, 255],
-                },
-                Vertex {
-                    position: [x, y, 1.0 + z],
-                    data: [0, 16, tex, 255],
-                },
-                Vertex {
-                    position: [1.0 + x, y, 1.0 + z],
-                    data: [16, 16, tex, 255],
-                },
-                Vertex {
-                    position: [1.0 + x, y, z],
-                    data: [16, 0, tex, 255],
-                },
-            ]);
+            self.translucent.push_geometry(
+                &QUAD_INDICES,
+                &[
+                    Vertex {
+                        position: [x, y, z],
+                        data: [0, 0, tex, 255],
+                    },
+                    Vertex {
+                        position: [x, y, 1.0 + z],
+                        data: [0, 16, tex, 255],
+                    },
+                    Vertex {
+                        position: [1.0 + x, y, 1.0 + z],
+                        data: [16, 16, tex, 255],
+                    },
+                    Vertex {
+                        position: [1.0 + x, y, z],
+                        data: [16, 0, tex, 255],
+                    },
+                ],
+            );
         }
 
         // Side faces
@@ -479,25 +482,27 @@ impl<'a> ChunkMeshBuilder<'a> {
                 let (x0, z0) = (x + face.p0.0, z + face.p0.1);
                 let (x1, z1) = (x + face.p1.0, z + face.p1.1);
 
-                self.extend_translucent_indices(&QUAD_INDICES);
-                self.translucent_vertices.extend_from_slice(&[
-                    Vertex {
-                        position: [x0, top_y, z0],
-                        data: [0, side_v_top, tex, 255],
-                    },
-                    Vertex {
-                        position: [x0, y, z0],
-                        data: [0, 16, tex, 255],
-                    },
-                    Vertex {
-                        position: [x1, y, z1],
-                        data: [16, 16, tex, 255],
-                    },
-                    Vertex {
-                        position: [x1, top_y, z1],
-                        data: [16, side_v_top, tex, 255],
-                    },
-                ]);
+                self.translucent.push_geometry(
+                    &QUAD_INDICES,
+                    &[
+                        Vertex {
+                            position: [x0, top_y, z0],
+                            data: [0, side_v_top, tex, 255],
+                        },
+                        Vertex {
+                            position: [x0, y, z0],
+                            data: [0, 16, tex, 255],
+                        },
+                        Vertex {
+                            position: [x1, y, z1],
+                            data: [16, 16, tex, 255],
+                        },
+                        Vertex {
+                            position: [x1, top_y, z1],
+                            data: [16, side_v_top, tex, 255],
+                        },
+                    ],
+                );
             }
         }
     }

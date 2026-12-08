@@ -6,18 +6,14 @@ use std::sync::Arc;
 pub use builder::ChunkMeshBuilder;
 
 use crate::{
-    ChunkData,
-    renderer::{CompactVertex, Vertex},
+    ChunkData, mesh::builder::MeshPass, renderer::{CompactVertex, Vertex},
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone)]
 pub struct Data {
-    pub opaque_vertices: Vec<CompactVertex>,
-    pub opaque_indices: Vec<u32>,
-    pub cutout_nocull_vertices: Vec<Vertex>,
-    pub cutout_nocull_indices: Vec<u32>,
-    pub translucent_vertices: Vec<Vertex>,
-    pub translucent_indices: Vec<u32>,
+    pub opaque_pass: MeshPass<CompactVertex>,
+    pub cutout_nocull_pass: MeshPass<Vertex>,
+    pub translucent_pass: MeshPass<Vertex>,
 }
 
 pub struct LocatedChunk {

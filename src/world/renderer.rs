@@ -55,17 +55,17 @@ impl ChunkRenderer {
         let data = &mesh.data;
 
         // Check if chunk is completely empty
-        if data.opaque_indices.is_empty()
-            && data.cutout_nocull_indices.is_empty()
-            && data.translucent_indices.is_empty()
+        if data.opaque_pass.indices.is_empty()
+            && data.cutout_nocull_pass.indices.is_empty()
+            && data.translucent_pass.indices.is_empty()
         {
             self.chunks.remove(&mesh.loc);
             return;
         }
 
-        let opaque_index_count = data.opaque_indices.len() as u32;
-        let cutout_index_count = data.cutout_nocull_indices.len() as u32;
-        let translucent_index_count = data.translucent_indices.len() as u32;
+        let opaque_index_count = data.opaque_pass.indices.len() as u32;
+        let cutout_index_count = data.cutout_nocull_pass.indices.len() as u32;
+        let translucent_index_count = data.translucent_pass.indices.len() as u32;
 
         // -------------------------------------------------------------
         // 1. Pack Heterogeneous Vertex Data into Raw Byte Stream
@@ -74,17 +74,17 @@ impl ChunkRenderer {
 
         // Opaque vertices (e.g. CompactVertex, 4 bytes)
         let opaque_byte_offset = 0;
-        let opaque_bytes = bytemuck::cast_slice(&data.opaque_vertices);
+        let opaque_bytes = bytemuck::cast_slice(&data.opaque_pass.vertices);
         combined_vertex_bytes.extend_from_slice(opaque_bytes);
 
         // Cutout vertices (e.g. Standard Vertex, 24 bytes)
         let cutout_byte_offset = combined_vertex_bytes.len() as wgpu::BufferAddress;
-        let cutout_bytes = bytemuck::cast_slice(&data.cutout_nocull_vertices);
+        let cutout_bytes = bytemuck::cast_slice(&data.cutout_nocull_pass.vertices);
         combined_vertex_bytes.extend_from_slice(cutout_bytes);
 
         // Translucent vertices (e.g. Standard Vertex, 24 bytes)
         let translucent_byte_offset = combined_vertex_bytes.len() as wgpu::BufferAddress;
-        let translucent_bytes = bytemuck::cast_slice(&data.translucent_vertices);
+        let translucent_bytes = bytemuck::cast_slice(&data.translucent_pass.vertices);
         combined_vertex_bytes.extend_from_slice(translucent_bytes);
 
         // -------------------------------------------------------------
@@ -94,9 +94,9 @@ impl ChunkRenderer {
             (opaque_index_count + cutout_index_count + translucent_index_count) as usize;
         let mut combined_indices = Vec::with_capacity(total_indices);
 
-        combined_indices.extend_from_slice(&data.opaque_indices);
-        combined_indices.extend_from_slice(&data.cutout_nocull_indices);
-        combined_indices.extend_from_slice(&data.translucent_indices);
+        combined_indices.extend_from_slice(&data.opaque_pass.indices);
+        combined_indices.extend_from_slice(&data.cutout_nocull_pass.indices);
+        combined_indices.extend_from_slice(&data.translucent_pass.indices);
 
         // -------------------------------------------------------------
         // 3. Create GPU Buffers
