@@ -214,7 +214,7 @@ impl<'a> ChunkMeshBuilder<'a> {
     }
 
     #[inline]
-    fn local_f32(&self) -> [f32; 3] {
+    const fn local_f32(&self) -> [f32; 3] {
         [
             self.local_pos.0 as f32,
             self.local_pos.1 as f32,
@@ -295,7 +295,7 @@ impl<'a> ChunkMeshBuilder<'a> {
     }
 
     #[inline(always)]
-    fn calculate_ao_level(&self, side1: bool, side2: bool, corner: bool) -> u8 {
+    const fn calculate_ao_level(&self, side1: bool, side2: bool, corner: bool) -> u8 {
         if side1 && side2 {
             0
         } else {
@@ -321,9 +321,7 @@ impl<'a> ChunkMeshBuilder<'a> {
             self.extend_opaque_indices(&QUAD_INDICES);
 
             // Push 4 vertices per face quad (corner_idx 0..3)
-            for corner_idx in 0..4 {
-                let (s1, s2, c) = face.ao_offsets[corner_idx];
-
+            for (corner_idx, (s1, s2, c)) in face.ao_offsets.iter().enumerate() {
                 // Calculate discrete AO level (0..3) instead of float multiplication
                 let ao_level = self.calculate_ao_level(
                     self.is_neighbor_solid(s1.0, s1.1, s1.2),

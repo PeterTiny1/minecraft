@@ -303,11 +303,10 @@ impl Player {
 
                         if let Some((hit_time, _)) =
                             swept_aabb(player_aabb, displacement, block_aabb)
+                            && hit_time < earliest_hit
                         {
-                            if hit_time < earliest_hit {
-                                earliest_hit = hit_time;
-                                hit_occurred = true;
-                            }
+                            earliest_hit = hit_time;
+                            hit_occurred = true;
                         }
                     }
                 }

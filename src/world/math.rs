@@ -113,7 +113,7 @@ pub fn nearest_unloaded_chunks(
 /// Returns the target chunk location, array index, and relative chunk offset vectors
 /// for surrounding neighbors that are affected by AO at this position.
 #[must_use]
-pub fn resolve_block_target(pos: Vec3<i32>) -> Option<([i32; 2], usize, [Option<[i32; 2]>; 3])> {
+pub const fn resolve_block_target(pos: Vec3<i32>) -> Option<([i32; 2], usize, [Option<[i32; 2]>; 3])> {
     if pos.y < 0 || pos.y >= CHUNK_HEIGHT_I32 {
         return None;
     }

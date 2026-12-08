@@ -17,10 +17,10 @@ impl<I: Send + 'static, O: Send + 'static> GenericWorker<I, O> {
 
         let handle = thread::spawn(move || {
             while let Ok(input) = in_rx.recv() {
-                if let Some(output) = work_fn(input) {
-                    if out_tx.send(output).is_err() {
-                        break; // Receiver disconnected, shut down thread
-                    }
+                if let Some(output) = work_fn(input)
+                    && out_tx.send(output).is_err()
+                {
+                    break; // Receiver disconnected, shut down thread
                 }
             }
         });

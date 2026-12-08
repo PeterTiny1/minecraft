@@ -108,7 +108,7 @@ pub struct CompactVertex(pub u32);
 
 impl CompactVertex {
     #[inline(always)]
-    pub fn new(x: u32, y: u32, z: u32, vertex_idx: u32, face: u32, ao: u8, tex: u8) -> Self {
+    pub const fn new(x: u32, y: u32, z: u32, vertex_idx: u32, face: u32, ao: u8, tex: u8) -> Self {
         let packed = (x & 0x1F)
             | ((y & 0xFF) << 5)
             | ((z & 0x1F) << 13)
@@ -160,7 +160,7 @@ pub struct ChunkOffsetBuffer {
 impl ChunkOffsetBuffer {
     /// Calculates the maximum possible visible chunks for a given 2D render distance,
     /// rounded up to the nearest power of two for optimal buffer alignment.
-    pub fn max_capacity_for_render_distance(render_distance: usize) -> usize {
+    pub const fn max_capacity_for_render_distance(render_distance: usize) -> usize {
         let side = (render_distance * 2) + 1;
         let max_grid_chunks = side * side;
         max_grid_chunks.next_power_of_two()
@@ -207,7 +207,7 @@ impl ChunkOffsetBuffer {
         }
     }
 
-    pub fn prepare(&mut self, queue: &wgpu::Queue, visible_chunks: &[VisibleChunk]) {
+    pub fn prepare(&self, queue: &wgpu::Queue, visible_chunks: &[VisibleChunk]) {
         if visible_chunks.is_empty() {
             return;
         }

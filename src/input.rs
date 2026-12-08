@@ -30,7 +30,7 @@ impl InputState {
     }
 
     /// Call at the end of every frame to reset one-shot deltas/events
-    pub fn end_frame(&mut self) {
+    pub const fn end_frame(&mut self) {
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         self.scroll_delta = 0.0;
@@ -38,7 +38,7 @@ impl InputState {
         self.right_click_just_pressed = false;
     }
 
-    pub fn process_keyboard(&mut self, key: PhysicalKey, pressed: bool) -> bool {
+    pub const fn process_keyboard(&mut self, key: PhysicalKey, pressed: bool) -> bool {
         let PhysicalKey::Code(code) = key else {
             return false;
         };
@@ -54,7 +54,7 @@ impl InputState {
         true
     }
 
-    pub fn process_mouse_button(&mut self, button: MouseButton, pressed: bool) {
+    pub const fn process_mouse_button(&mut self, button: MouseButton, pressed: bool) {
         match button {
             MouseButton::Left => {
                 if pressed && !self.left_click_held {

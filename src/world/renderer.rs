@@ -24,7 +24,7 @@ pub struct ChunkBuffers {
 
 impl ChunkBuffers {
     #[inline]
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.opaque.index_count == 0
             && self.cutout_nocull.index_count == 0
             && self.translucent.index_count == 0
