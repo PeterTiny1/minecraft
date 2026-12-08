@@ -2,8 +2,12 @@ use std::{collections::HashMap, sync::Arc};
 use vek::Vec3;
 
 use crate::{
-    block::BlockType, world::{
-        CHUNK_HEIGHT_I32, block_index, math::{AoNeighborChunks, BlockTarget, ChunkCoord, resolve_block_target}, types::ChunkDataStorage, world_to_chunk_pos,
+    block::BlockType,
+    world::{
+        CHUNK_HEIGHT_I32, block_index,
+        math::{AoNeighborChunks, BlockTarget, ChunkCoord, resolve_block_target},
+        types::ChunkDataStorage,
+        world_to_chunk_pos,
     },
 };
 
@@ -35,6 +39,26 @@ impl WorldStorage {
         Some(chunk.contents[block_index(local_x, local_y, local_z)])
     }
 
+    fn collect_dirty_chunks(
+        &self,
+        chunk_loc: ChunkCoord,
+        ao_neighbors: AoNeighborChunks,
+    ) -> Vec<ChunkCoord> {
+        let mut dirty_chunks = Vec::with_capacity(1 + ao_neighbors.len());
+        // Modified chunk always re-meshes.
+        dirty_chunks.push(chunk_loc);
+
+        // Include loaded edge and diagonal neighbors affected by AO.
+        ao_neighbors.for_each(|[offset_x, offset_z]| {
+            let n_loc = [chunk_loc[0] + offset_x, chunk_loc[1] + offset_z];
+            if self.data.contains_key(&n_loc) {
+                dirty_chunks.push(n_loc);
+            }
+        });
+
+        dirty_chunks
+    }
+
     pub fn set_block(
         &mut self,
         target_pos: Vec3<i32>,
@@ -54,41 +78,8 @@ impl WorldStorage {
 
         chunk.contents[index] = block;
 
-        let mut outcome = BlockUpdateOutcome {
-            dirty_chunks: Vec::with_capacity(
-                1 + match ao_neighbors {
-                    AoNeighborChunks::None => 0,
-                    AoNeighborChunks::Edge(_) => 1,
-                    AoNeighborChunks::Corner { .. } => 3,
-                },
-            ),
-        };
-
-        // Self always re-meshes
-        outcome.dirty_chunks.push(chunk_loc);
-
-        // Re-mesh direct AND diagonal neighbor chunks affected by corner AO
-        let mut push_if_loaded = |[offset_x, offset_z]: ChunkCoord| {
-            let n_loc = [chunk_loc[0] + offset_x, chunk_loc[1] + offset_z];
-            if self.data.contains_key(&n_loc) {
-                outcome.dirty_chunks.push(n_loc);
-            }
-        };
-
-        match ao_neighbors {
-            AoNeighborChunks::None => {}
-            AoNeighborChunks::Edge(offset) => push_if_loaded(offset),
-            AoNeighborChunks::Corner {
-                along_x,
-                along_z,
-                diagonal,
-            } => {
-                push_if_loaded(along_x);
-                push_if_loaded(along_z);
-                push_if_loaded(diagonal);
-            }
-        }
-
-        Some(outcome)
+        Some(BlockUpdateOutcome {
+            dirty_chunks: self.collect_dirty_chunks(chunk_loc, ao_neighbors),
+        })
     }
 }

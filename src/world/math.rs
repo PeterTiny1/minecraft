@@ -123,6 +123,33 @@ pub enum AoNeighborChunks {
     },
 }
 
+impl AoNeighborChunks {
+    #[must_use]
+    pub const fn len(self) -> usize {
+        match self {
+            Self::None => 0,
+            Self::Edge(_) => 1,
+            Self::Corner { .. } => 3,
+        }
+    }
+
+    pub fn for_each(self, mut f: impl FnMut(ChunkCoord)) {
+        match self {
+            Self::None => {}
+            Self::Edge(offset) => f(offset),
+            Self::Corner {
+                along_x,
+                along_z,
+                diagonal,
+            } => {
+                f(along_x);
+                f(along_z);
+                f(diagonal);
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlockTarget {
     pub chunk: ChunkCoord,

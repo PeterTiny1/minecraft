@@ -1,7 +1,10 @@
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use crate::{
-    block::{self, BlockType}, mesh::{Data, LocatedChunk, MeshPass, textures::get_texture_indices}, renderer::{CompactVertex, Vertex}, world::{CHUNK_DEPTH_I32, CHUNK_HEIGHT_I32, CHUNK_WIDTH_I32, block_index},
+    block::{self, BlockType},
+    mesh::{Data, LocatedChunk, MeshPass, textures::get_texture_indices},
+    renderer::{CompactVertex, Vertex},
+    world::{CHUNK_DEPTH_I32, CHUNK_HEIGHT_I32, CHUNK_WIDTH_I32, block_index},
 };
 
 const CLOSE_CORNER: f32 = 0.5 + 0.5 * FRAC_1_SQRT_2;
