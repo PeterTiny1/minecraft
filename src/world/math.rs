@@ -110,16 +110,36 @@ pub fn nearest_unloaded_chunks(
     results
 }
 
+pub type ChunkCoord = [i32; 2];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AoNeighborChunks {
+    None,
+    Edge(ChunkCoord),
+    Corner {
+        along_x: ChunkCoord,
+        along_z: ChunkCoord,
+        diagonal: ChunkCoord,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockTarget {
+    pub chunk: ChunkCoord,
+    pub index: usize,
+    pub ao_neighbors: AoNeighborChunks,
+}
+
 /// Returns the target chunk location, array index, and relative chunk offset vectors
 /// for surrounding neighbors that are affected by AO at this position.
 #[must_use]
-pub const fn resolve_block_target(pos: Vec3<i32>) -> Option<([i32; 2], usize, [Option<[i32; 2]>; 3])> {
+pub const fn resolve_block_target(pos: Vec3<i32>) -> Option<BlockTarget> {
     if pos.y < 0 || pos.y >= CHUNK_HEIGHT_I32 {
         return None;
     }
 
-    let (chunk_loc, [lx, ly, lz]) = world_to_chunk_pos(pos.x, pos.y, pos.z);
-    let idx = block_index(lx, ly, lz);
+    let (chunk, [lx, ly, lz]) = world_to_chunk_pos(pos.x, pos.y, pos.z);
+    let index = block_index(lx, ly, lz);
 
     let max_x = (CHUNK_WIDTH_I32 - 1) as usize;
     let max_z = (CHUNK_DEPTH_I32 - 1) as usize;
@@ -139,12 +159,20 @@ pub const fn resolve_block_target(pos: Vec3<i32>) -> Option<([i32; 2], usize, [O
         0
     };
 
-    let neighbors = match (dx, dz) {
-        (0, 0) => [None, None, None],
-        (x, 0) => [Some([x, 0]), None, None],
-        (0, z) => [Some([0, z]), None, None],
-        (x, z) => [Some([x, 0]), Some([0, z]), Some([x, z])],
+    let ao_neighbors = match (dx, dz) {
+        (0, 0) => AoNeighborChunks::None,
+        (x, 0) => AoNeighborChunks::Edge([x, 0]),
+        (0, z) => AoNeighborChunks::Edge([0, z]),
+        (x, z) => AoNeighborChunks::Corner {
+            along_x: [x, 0],
+            along_z: [0, z],
+            diagonal: [x, z],
+        },
     };
 
-    Some((chunk_loc, idx, neighbors))
+    Some(BlockTarget {
+        chunk,
+        index,
+        ao_neighbors,
+    })
 }

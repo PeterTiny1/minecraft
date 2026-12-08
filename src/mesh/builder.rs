@@ -20,11 +20,14 @@ const GRASS_INDICES: [u32; 12] = [
     4, 5, 6, 4, 6, 7, // Quad 2
 ];
 
+type Offset3 = (i32, i32, i32);
+type CornerAoOffsets = [(Offset3, Offset3, Offset3); 4];
+
 // --- Internal Configuration Sub-structs ---
 struct SolidFaceConfig {
     dir: (i32, i32, i32),
     tex_idx: usize,
-    ao_offsets: [((i32, i32, i32), (i32, i32, i32), (i32, i32, i32)); 4],
+    ao_offsets: CornerAoOffsets,
 }
 
 struct LiquidSideFace {
